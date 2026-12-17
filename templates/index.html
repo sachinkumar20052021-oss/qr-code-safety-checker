@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Code Safety Checker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem 4rem;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: #f8fafc;
+    }
+    header h1 span { color: #38bdf8; }
+    header p {
+      margin-top: 0.4rem;
+      color: #94a3b8;
+      font-size: 0.95rem;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: #1e2330;
+      border: 1px solid #2d3348;
+      border-radius: 14px;
+      padding: 2rem;
+      width: 100%;
+      max-width: 680px;
+      margin-bottom: 1.5rem;
+    }
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 1.2rem;
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 0.6rem 1rem;
+      border: 1px solid #2d3348;
+      border-radius: 8px;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: #38bdf8;
+      border-color: #38bdf8;
+      color: #0f1117;
+    }
+    .tab-btn:hover:not(.active) {
+      border-color: #38bdf8;
+      color: #38bdf8;
+    }
+
+    /* ── Tab panels ── */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Inputs ── */
+    input[type="text"], input[type="url"] {
+      width: 100%;
+      padding: 0.7rem 1rem;
+      background: #0f1117;
+      border: 1px solid #2d3348;
+      border-radius: 8px;
+      color: #f1f5f9;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input[type="text"]:focus, input[type="url"]:focus {
+      border-color: #38bdf8;
+    }
+
+    /* ── Drop zone ── */
+    .drop-zone {
+      border: 2px dashed #2d3348;
+      border-radius: 10px;
+      padding: 2.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      position: relative;
+    }
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: #38bdf8;
+      background: rgba(56,189,248,0.04);
+    }
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    .drop-zone .dz-icon {
+      font-size: 2.5rem;
+      margin-bottom: 0.5rem;
+      display: block;
+    }
+    .drop-zone p { color: #94a3b8; font-size: 0.9rem; }
+    .drop-zone p span { color: #38bdf8; }
+    #file-name {
+      margin-top: 0.75rem;
+      font-size: 0.85rem;
+      color: #38bdf8;
+      min-height: 1.2em;
+    }
+
+    /* ── Button ── */
+    .btn {
+      display: block;
+      width: 100%;
+      margin-top: 1rem;
+      padding: 0.75rem;
+      background: #38bdf8;
+      color: #0f1117;
+      font-weight: 700;
+      font-size: 0.95rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .btn:hover { background: #7dd3fc; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* ── Result panel ── */
+    #result-card { display: none; }
+
+    .verdict-banner {
+      border-radius: 10px;
+      padding: 1.2rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.2rem;
+    }
+    .verdict-banner.SAFE    { background: rgba(34,197,94,0.12);  border: 1px solid #22c55e; }
+    .verdict-banner.SUSPICIOUS { background: rgba(234,179,8,0.12); border: 1px solid #eab308; }
+    .verdict-banner.DANGEROUS  { background: rgba(239,68,68,0.12);  border: 1px solid #ef4444; }
+
+    .verdict-icon { font-size: 2rem; flex-shrink: 0; }
+    .verdict-label {
+      font-size: 1.4rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    .verdict-banner.SAFE       .verdict-label { color: #22c55e; }
+    .verdict-banner.SUSPICIOUS .verdict-label { color: #eab308; }
+    .verdict-banner.DANGEROUS  .verdict-label { color: #ef4444; }
+    .verdict-sub { font-size: 0.85rem; color: #94a3b8; margin-top: 0.1rem; }
+
+    /* ── Score bar ── */
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.4rem;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+    .score-row strong { color: #f1f5f9; font-size: 1rem; }
+    .score-bar-wrap {
+      background: #0f1117;
+      border-radius: 999px;
+      height: 8px;
+      overflow: hidden;
+      margin-bottom: 1.2rem;
+    }
+    .score-bar {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.6s ease;
+    }
+    .score-bar.SAFE       { background: #22c55e; }
+    .score-bar.SUSPICIOUS { background: #eab308; }
+    .score-bar.DANGEROUS  { background: #ef4444; }
+
+    /* ── URL display ── */
+    .url-row {
+      background: #0f1117;
+      border: 1px solid #2d3348;
+      border-radius: 8px;
+      padding: 0.6rem 0.9rem;
+      font-size: 0.82rem;
+      color: #7dd3fc;
+      word-break: break-all;
+      margin-bottom: 1.2rem;
+    }
+
+    /* ── Reasons list ── */
+    .reasons-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 0.6rem;
+    }
+    .reasons-list { list-style: none; display: flex; flex-direction: column; gap: 0.4rem; }
+    .reasons-list li {
+      background: #0f1117;
+      border-left: 3px solid #ef4444;
+      border-radius: 0 6px 6px 0;
+      padding: 0.45rem 0.75rem;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+    }
+    .reasons-list li.safe {
+      border-left-color: #22c55e;
+      color: #86efac;
+    }
+
+    /* ── History ── */
+    #history-card table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    #history-card th {
+      text-align: left;
+      color: #94a3b8;
+      font-weight: 600;
+      padding: 0.4rem 0.5rem;
+      border-bottom: 1px solid #2d3348;
+    }
+    #history-card td {
+      padding: 0.5rem 0.5rem;
+      border-bottom: 1px solid #1a1f2e;
+      color: #cbd5e1;
+      word-break: break-all;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .badge.SAFE       { background: rgba(34,197,94,0.15);  color: #22c55e; }
+    .badge.SUSPICIOUS { background: rgba(234,179,8,0.15);  color: #eab308; }
+    .badge.DANGEROUS  { background: rgba(239,68,68,0.15);  color: #ef4444; }
+
+    /* ── Spinner ── */
+    .spinner {
+      display: none;
+      width: 20px; height: 20px;
+      border: 3px solid #2d3348;
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 1rem auto 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-msg {
+      color: #f87171;
+      font-size: 0.88rem;
+      margin-top: 0.75rem;
+      display: none;
+    }
+
+    footer {
+      margin-top: 3rem;
+      color: #475569;
+      font-size: 0.78rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>QR Code <span>Safety Checker</span></h1>
+  <p>Decode a QR image or paste a URL — get an instant risk verdict.</p>
+</header>
+
+<!-- ── Input Card ── -->
+<div class="card">
+  <h2>Scan</h2>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="url-tab">Paste URL</button>
+    <button class="tab-btn" data-tab="qr-tab">Upload QR Image</button>
+  </div>
+
+  <!-- URL tab -->
+  <div class="tab-panel active" id="url-tab">
+    <input type="url" id="url-input" placeholder="https://example.com/…" autocomplete="off" />
+    <p class="error-msg" id="url-error"></p>
+    <button class="btn" id="url-btn">Check URL</button>
+  </div>
+
+  <!-- QR image tab -->
+  <div class="tab-panel" id="qr-tab">
+    <div class="drop-zone" id="drop-zone">
+      <input type="file" id="qr-file" accept=".png,.jpg,.jpeg,.bmp,.webp" />
+      <span class="dz-icon">&#128247;</span>
+      <p>Drag &amp; drop a QR code image here<br/>or <span>click to browse</span></p>
+    </div>
+    <div id="file-name"></div>
+    <p class="error-msg" id="qr-error"></p>
+    <button class="btn" id="qr-btn" disabled>Scan QR Image</button>
+  </div>
+
+  <div class="spinner" id="spinner"></div>
+</div>
+
+<!-- ── Result Card ── -->
+<div class="card" id="result-card">
+  <h2>Result</h2>
+
+  <div class="verdict-banner" id="verdict-banner">
+    <span class="verdict-icon" id="verdict-icon"></span>
+    <div>
+      <div class="verdict-label" id="verdict-label"></div>
+      <div class="verdict-sub" id="verdict-sub"></div>
+    </div>
+  </div>
+
+  <div class="score-row">
+    <span>Risk score</span>
+    <strong id="score-val"></strong>
+  </div>
+  <div class="score-bar-wrap">
+    <div class="score-bar" id="score-bar"></div>
+  </div>
+
+  <div class="url-row" id="result-url"></div>
+
+  <div class="reasons-title">Risk Indicators</div>
+  <ul class="reasons-list" id="reasons-list"></ul>
+</div>
+
+<!-- ── History Card ── -->
+<div class="card" id="history-card">
+  <h2>Recent Scans</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Verdict</th>
+        <th>Score</th>
+        <th>URL</th>
+      </tr>
+    </thead>
+    <tbody id="history-body"></tbody>
+  </table>
+</div>
+
+<footer>QR Code Safety Checker &mdash; powered by OpenCV &amp; Flask</footer>
+
+<script>
+  /* ── Tab switching ── */
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  /* ── File input ── */
+  const fileInput = document.getElementById("qr-file");
+  const dropZone  = document.getElementById("drop-zone");
+  const fileNameEl = document.getElementById("file-name");
+  const qrBtn     = document.getElementById("qr-btn");
+
+  function setFile(file) {
+    if (!file) return;
+    fileNameEl.textContent = file.name;
+    qrBtn.disabled = false;
+  }
+
+  fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
+
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    const file = e.dataTransfer.files[0];
+    if (file) { fileInput.files = e.dataTransfer.files; setFile(file); }
+  });
+
+  /* ── Helpers ── */
+  const spinner  = document.getElementById("spinner");
+  const icons    = { SAFE: "✅", SUSPICIOUS: "⚠️", DANGEROUS: "🚨" };
+  const subs     = { SAFE: "No significant risk indicators found.", SUSPICIOUS: "Treat this link with caution.", DANGEROUS: "Do NOT visit this link." };
+  const MAX_SCORE = 19;  // theoretical maximum across all checks
+
+  function showError(elId, msg) {
+    const el = document.getElementById(elId);
+    el.textContent = msg;
+    el.style.display = "block";
+  }
+  function clearError(elId) {
+    const el = document.getElementById(elId);
+    el.textContent = "";
+    el.style.display = "none";
+  }
+
+  function renderResult(data) {
+    const card    = document.getElementById("result-card");
+    const banner  = document.getElementById("verdict-banner");
+    const v       = data.verdict;
+
+    banner.className = "verdict-banner " + v;
+    document.getElementById("verdict-icon").textContent  = icons[v];
+    document.getElementById("verdict-label").textContent = v;
+    document.getElementById("verdict-sub").textContent   = subs[v];
+    document.getElementById("score-val").textContent     = data.score;
+
+    const bar = document.getElementById("score-bar");
+    bar.className = "score-bar " + v;
+    bar.style.width = Math.min(100, Math.round(data.score / MAX_SCORE * 100)) + "%";
+
+    document.getElementById("result-url").textContent = data.url;
+
+    const list = document.getElementById("reasons-list");
+    list.innerHTML = "";
+    const items = data.reasons.length ? data.reasons : ["No risk indicators found."];
+    items.forEach(r => {
+      const li = document.createElement("li");
+      li.textContent = r;
+      if (!data.reasons.length) li.classList.add("safe");
+      list.appendChild(li);
+    });
+
+    card.style.display = "block";
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    loadHistory();
+  }
+
+  function setLoading(on) {
+    spinner.style.display = on ? "block" : "none";
+    document.getElementById("url-btn").disabled = on;
+    document.getElementById("qr-btn").disabled  = on;
+  }
+
+  /* ── URL check ── */
+  document.getElementById("url-btn").addEventListener("click", async () => {
+    clearError("url-error");
+    const url = document.getElementById("url-input").value.trim();
+    if (!url) { showError("url-error", "Please enter a URL."); return; }
+
+    setLoading(true);
+    try {
+      const res  = await fetch("/check-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) { showError("url-error", data.error || "Server error."); return; }
+      renderResult(data);
+    } catch (err) {
+      showError("url-error", "Network error — is the server running?");
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  /* Allow Enter key in URL input */
+  document.getElementById("url-input").addEventListener("keydown", e => {
+    if (e.key === "Enter") document.getElementById("url-btn").click();
+  });
+
+  /* ── QR image check ── */
+  document.getElementById("qr-btn").addEventListener("click", async () => {
+    clearError("qr-error");
+    const file = fileInput.files[0];
+    if (!file) { showError("qr-error", "Please select a QR code image."); return; }
+
+    const form = new FormData();
+    form.append("file", file);
+
+    setLoading(true);
+    try {
+      const res  = await fetch("/check-qr", { method: "POST", body: form });
+      const data = await res.json();
+      if (!res.ok) { showError("qr-error", data.error || "Server error."); return; }
+      renderResult(data);
+    } catch (err) {
+      showError("qr-error", "Network error — is the server running?");
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  /* ── History ── */
+  async function loadHistory() {
+    try {
+      const res     = await fetch("/history");
+      const records = await res.json();
+      const tbody   = document.getElementById("history-body");
+      tbody.innerHTML = "";
+
+      if (!records.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:#475569;padding:1rem 0.5rem;">No scans yet.</td></tr>';
+        document.getElementById("history-card").style.display = "block";
+        return;
+      }
+
+      [...records].reverse().forEach(r => {
+        const tr = document.createElement("tr");
+        const time = r.time.replace("T", " ").replace("+00:00", " UTC");
+        tr.innerHTML = `
+          <td style="white-space:nowrap;color:#64748b">${time}</td>
+          <td><span class="badge ${r.verdict}">${r.verdict}</span></td>
+          <td style="text-align:center">${r.score}</td>
+          <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.url}">${r.url}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById("history-card").style.display = "block";
+    } catch (_) {}
+  }
+
+  loadHistory();
+</script>
+</body>
+</html>

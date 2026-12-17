@@ -1,0 +1,3 @@
+opencv-python-headless
+ibm-cos-sdk
+flask
