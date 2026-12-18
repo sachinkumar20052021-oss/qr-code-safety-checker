@@ -31,3 +31,6 @@ Thumbs.db
 # IDE
 .vscode/settings.json
 .idea/
+
+# Dev test scripts
+_test_*.py
